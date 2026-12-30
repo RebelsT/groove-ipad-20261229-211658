@@ -1,0 +1,35 @@
+name: Build iPad IPA
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile native iPad app
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild -project Groove.xcodeproj -scheme Groove -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/groove-build" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Package unsigned IPA for Sideloadly
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/package/Payload" dist
+          APP="$RUNNER_TEMP/groove-build/Build/Products/Release-iphoneos/Groove.app"
+          test -f "$APP/Groove"
+          test -f "$APP/Info.plist"
+          ditto "$APP" "$RUNNER_TEMP/package/Payload/Groove.app"
+          (cd "$RUNNER_TEMP/package" && /usr/bin/zip -qry "$GITHUB_WORKSPACE/dist/Groove.ipa" Payload)
+          unzip -t dist/Groove.ipa
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Groove-iPad
+          path: dist/Groove.ipa
+          if-no-files-found: error
+          retention-days: 7
